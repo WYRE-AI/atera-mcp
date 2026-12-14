@@ -6,6 +6,8 @@
 
 ### Security
 
+
+- Bump vite to 8.4.3 (via lockfile refresh) to fix CVE-2026-140097 / GHSA-p4f5-76q4-ffq7 in the dev server (WYREAI-2194).
 - **HTTP transport fail-closed S2S authentication (CWE-306).** The HTTP MCP
   listener no longer starts when `CONDUIT_S2S_SECRET` is empty or a known
   placeholder. `MCP_ALLOW_INSECURE_DEV=1` is the only bypass for an empty
