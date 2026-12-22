@@ -3,7 +3,17 @@
  */
 
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 import { getClient } from "../utils/client.js";
+import {
+  invalidParams,
+  isIsoTimestamp,
+  isIsoWorkDate,
+  pageSize,
+  parseArgs,
+  positiveInt,
+  toMcpError,
+} from "../utils/tool-validation.js";
 import { elicitText } from "../utils/elicitation.js";
 import { buildTicketCard, TICKET_CARD_META } from "../card.builder.js";
 
@@ -184,7 +194,70 @@ export const ticketTools: Tool[] = [
       required: ["ticketId", "comment"],
     },
   },
+  {
+    name: "atera_tickets_list_work_hours",
+    description:
+      "List the work hours (time entries) logged on a ticket: technician, date, start and end, duration, billable flag.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ticketId: { type: "number", description: "The ticket ID (required)" },
+        page: { type: "number", description: "Page number (1-indexed, default: 1)" },
+        itemsInPage: {
+          type: "number",
+          description: "Number of items per page (default: 50, max: 50)",
+        },
+      },
+      required: ["ticketId"],
+    },
+  },
+  {
+    name: "atera_tickets_log_work_hours",
+    description:
+      "Log time on a ticket as a work-hours entry. Needs the technician's contact ID, the date, and start and end times (ISO 8601, end after start). Billable defaults to Atera's own default when isBillable is omitted.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        ticketId: { type: "number", description: "The ticket ID (required)" },
+        technicianContactId: {
+          type: "number",
+          description: "Atera technician (contact) ID who did the work (required)",
+        },
+        date: { type: "string", description: "Work date, ISO 8601 (required)" },
+        startTime: { type: "string", description: "Start time, ISO 8601 (required)" },
+        endTime: { type: "string", description: "End time, ISO 8601, after startTime (required)" },
+        description: { type: "string", description: "What was done" },
+        isBillable: { type: "boolean" },
+      },
+      required: ["ticketId", "technicianContactId", "date", "startTime", "endTime"],
+    },
+  },
 ];
+
+const listWorkHoursSchema = z.object({
+  ticketId: positiveInt("The ticket ID"),
+  page: positiveInt("Page number (1-indexed, default: 1)").optional(),
+  itemsInPage: pageSize.optional(),
+});
+
+const logWorkHoursSchema = z.object({
+  ticketId: positiveInt("The ticket ID"),
+  technicianContactId: positiveInt("Atera technician (contact) ID who did the work"),
+  date: z
+    .string()
+    .refine(isIsoWorkDate, "must be an ISO 8601 date (YYYY-MM-DD) or date-time with Z or an offset")
+    .describe("Work date, ISO 8601"),
+  startTime: z
+    .string()
+    .refine(isIsoTimestamp, "must be an ISO 8601 date-time with Z or an offset")
+    .describe("Start time, ISO 8601 with Z or an offset"),
+  endTime: z
+    .string()
+    .refine(isIsoTimestamp, "must be an ISO 8601 date-time with Z or an offset")
+    .describe("End time, ISO 8601 with Z or an offset, after startTime"),
+  description: z.string().optional().describe("What was done"),
+  isBillable: z.boolean().optional(),
+});
 
 /**
  * Handle ticket domain tool calls.
@@ -321,6 +394,47 @@ export async function handleTicketTool(
       const ticket = await client.tickets.update(ticketId, updateData);
       return {
         content: [{ type: "text", text: JSON.stringify(ticket, null, 2) }],
+      };
+    }
+
+    case "atera_tickets_list_work_hours": {
+      const { ticketId, page, itemsInPage } = parseArgs(
+        listWorkHoursSchema,
+        args,
+        "atera_tickets_list_work_hours"
+      );
+      let response;
+      try {
+        response = await client.tickets.listWorkHours(ticketId, { page, itemsInPage });
+      } catch (error) {
+        throw toMcpError(error, `Listing work hours for Atera ticket ${ticketId}`);
+      }
+      return {
+        content: [{ type: "text", text: JSON.stringify(response, null, 2) }],
+      };
+    }
+
+    case "atera_tickets_log_work_hours": {
+      const a = parseArgs(logWorkHoursSchema, args, "atera_tickets_log_work_hours");
+      // Both timestamps carry an explicit offset, so Date.parse is timezone-independent.
+      if (Date.parse(a.endTime) <= Date.parse(a.startTime)) {
+        throw invalidParams("endTime must be after startTime");
+      }
+      let logged;
+      try {
+        logged = await client.tickets.createWorkHours(a.ticketId, {
+          TechnicianContactID: a.technicianContactId,
+          Date: a.date,
+          StartTime: a.startTime,
+          EndTime: a.endTime,
+          Description: a.description,
+          IsBillable: a.isBillable,
+        });
+      } catch (error) {
+        throw toMcpError(error, `Logging work hours for Atera ticket ${a.ticketId}`);
+      }
+      return {
+        content: [{ type: "text", text: JSON.stringify(logged, null, 2) }],
       };
     }
 

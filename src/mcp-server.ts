@@ -16,6 +16,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
   type Tool,
+  McpError,
 } from "@modelcontextprotocol/sdk/types.js";
 
 import { customerTools, handleCustomerTool } from "./domains/customers.js";
@@ -23,6 +24,7 @@ import { agentTools, handleAgentTool } from "./domains/agents.js";
 import { ticketTools, handleTicketTool } from "./domains/tickets.js";
 import { alertTools, handleAlertTool } from "./domains/alerts.js";
 import { contactTools, handleContactTool } from "./domains/contacts.js";
+import { invoiceTools, handleInvoiceTool } from "./domains/invoices.js";
 import { registerResourceHandlers } from "./resources.js";
 import type { AteraCredentials } from "./utils/client.js";
 
@@ -37,6 +39,7 @@ const allTools: Tool[] = [
   ...ticketTools,
   ...alertTools,
   ...contactTools,
+  ...invoiceTools,
 ];
 
 /**
@@ -95,6 +98,9 @@ export function createMcpServer(): Server {
       if (name.startsWith("atera_contacts_")) {
         return await handleContactTool(name, toolArgs);
       }
+      if (name.startsWith("atera_invoices_")) {
+        return await handleInvoiceTool(name, toolArgs);
+      }
 
       // Unknown tool
       return {
@@ -107,6 +113,8 @@ export function createMcpServer(): Server {
         isError: true,
       };
     } catch (error) {
+      // Keep typed MCP errors (validation, mapped vendor failures) as protocol errors.
+      if (error instanceof McpError) throw error;
       const message = error instanceof Error ? error.message : String(error);
       return {
         content: [{ type: "text", text: `Error: ${message}` }],
