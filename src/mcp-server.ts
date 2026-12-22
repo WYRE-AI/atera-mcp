@@ -16,6 +16,7 @@ import {
   CallToolRequestSchema,
   ListToolsRequestSchema,
   type Tool,
+  McpError,
 } from "@modelcontextprotocol/sdk/types.js";
 
 import { customerTools, handleCustomerTool } from "./domains/customers.js";
@@ -112,6 +113,8 @@ export function createMcpServer(): Server {
         isError: true,
       };
     } catch (error) {
+      // Keep typed MCP errors (validation, mapped vendor failures) as protocol errors.
+      if (error instanceof McpError) throw error;
       const message = error instanceof Error ? error.message : String(error);
       return {
         content: [{ type: "text", text: `Error: ${message}` }],

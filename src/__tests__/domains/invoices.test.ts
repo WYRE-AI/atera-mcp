@@ -46,8 +46,24 @@ describe("invoices domain", () => {
     const ok = await handleInvoiceTool("atera_invoices_get", { invoiceId: 7 });
     expect(ok.isError).toBeUndefined();
     expect(mockClient.billing.getInvoice).toHaveBeenCalledWith(7);
-    const bad = await handleInvoiceTool("atera_invoices_get", {});
-    expect(bad.isError).toBe(true);
+    await expect(handleInvoiceTool("atera_invoices_get", {})).rejects.toThrow(/invoiceId/);
+    await expect(handleInvoiceTool("atera_invoices_get", { invoiceId: -1 })).rejects.toThrow(/invoiceId/);
+    await expect(handleInvoiceTool("atera_invoices_get", { invoiceId: 1.5 })).rejects.toThrow(/invoiceId/);
+    await expect(
+      handleInvoiceTool("atera_invoices_list", { page: 0, itemsInPage: 51 })
+    ).rejects.toThrow(/page/);
+    expect(mockClient.billing.listInvoices).not.toHaveBeenCalled();
+  });
+
+  it("maps billing failures to MCP errors that keep the vendor status", async () => {
+    const notFound = Object.assign(new Error("Invoice 404 not found"), { statusCode: 404 });
+    mockClient.billing.getInvoice.mockRejectedValue(notFound);
+    await expect(handleInvoiceTool("atera_invoices_get", { invoiceId: 404 })).rejects.toThrow(
+      /Atera HTTP 404/
+    );
+    const limited = Object.assign(new Error("slow down"), { statusCode: 429 });
+    mockClient.billing.listInvoices.mockRejectedValue(limited);
+    await expect(handleInvoiceTool("atera_invoices_list", {})).rejects.toThrow(/Atera HTTP 429/);
   });
 
   it("returns an error for an unknown invoice tool", async () => {

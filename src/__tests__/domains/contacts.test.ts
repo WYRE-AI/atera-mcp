@@ -185,8 +185,19 @@ describe("contacts domain", () => {
     });
 
     it("requires customerId and email to create", async () => {
-      const result = await handleContactTool("atera_contacts_create", { customerId: 4 });
-      expect(result.isError).toBe(true);
+      await expect(
+        handleContactTool("atera_contacts_create", { customerId: 4 })
+      ).rejects.toThrow(/email/);
+      await expect(
+        handleContactTool("atera_contacts_create", { customerId: 4, email: 123 })
+      ).rejects.toThrow(/email/);
+      await expect(
+        handleContactTool("atera_contacts_create", {
+          customerId: 4,
+          email: "a@b.c",
+          isContactPerson: "false",
+        })
+      ).rejects.toThrow(/isContactPerson/);
       expect(mockClient.contacts.create).not.toHaveBeenCalled();
     });
 
@@ -209,9 +220,20 @@ describe("contacts domain", () => {
     });
 
     it("rejects an update with no changes", async () => {
-      const result = await handleContactTool("atera_contacts_update", { contactId: 9 });
-      expect(result.isError).toBe(true);
+      await expect(
+        handleContactTool("atera_contacts_update", { contactId: 9 })
+      ).rejects.toThrow(/at least one field/);
+      await expect(
+        handleContactTool("atera_contacts_update", { contactId: 9, isContactPerson: "false" })
+      ).rejects.toThrow(/isContactPerson/);
       expect(mockClient.contacts.update).not.toHaveBeenCalled();
+      mockClient.contacts.update.mockResolvedValue({ ContactID: 9 });
+      const cleared = await handleContactTool("atera_contacts_update", {
+        contactId: 9,
+        isContactPerson: false,
+      });
+      expect(cleared.isError).toBeUndefined();
+      expect(mockClient.contacts.update).toHaveBeenCalledTimes(1);
     });
   });
 });

@@ -3,7 +3,16 @@
  */
 
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 import { getClient } from "../utils/client.js";
+import {
+  invalidParams,
+  isIsoTimestamp,
+  isIsoWorkDate,
+  pageSize,
+  parseArgs,
+  positiveInt,
+} from "../utils/tool-validation.js";
 import { elicitText } from "../utils/elicitation.js";
 import { buildTicketCard, TICKET_CARD_META } from "../card.builder.js";
 
@@ -224,6 +233,31 @@ export const ticketTools: Tool[] = [
   },
 ];
 
+const listWorkHoursSchema = z.object({
+  ticketId: positiveInt("The ticket ID"),
+  page: positiveInt("Page number (1-indexed, default: 1)").optional(),
+  itemsInPage: pageSize.optional(),
+});
+
+const logWorkHoursSchema = z.object({
+  ticketId: positiveInt("The ticket ID"),
+  technicianContactId: positiveInt("Atera technician (contact) ID who did the work"),
+  date: z
+    .string()
+    .refine(isIsoWorkDate, "must be an ISO 8601 date (YYYY-MM-DD) or date-time with Z or an offset")
+    .describe("Work date, ISO 8601"),
+  startTime: z
+    .string()
+    .refine(isIsoTimestamp, "must be an ISO 8601 date-time with Z or an offset")
+    .describe("Start time, ISO 8601 with Z or an offset"),
+  endTime: z
+    .string()
+    .refine(isIsoTimestamp, "must be an ISO 8601 date-time with Z or an offset")
+    .describe("End time, ISO 8601 with Z or an offset, after startTime"),
+  description: z.string().optional().describe("What was done"),
+  isBillable: z.boolean().optional(),
+});
+
 /**
  * Handle ticket domain tool calls.
  *
@@ -363,17 +397,11 @@ export async function handleTicketTool(
     }
 
     case "atera_tickets_list_work_hours": {
-      const { ticketId, page, itemsInPage } = args as {
-        ticketId?: number;
-        page?: number;
-        itemsInPage?: number;
-      };
-      if (typeof ticketId !== "number") {
-        return {
-          content: [{ type: "text", text: "ticketId (number) is required" }],
-          isError: true,
-        };
-      }
+      const { ticketId, page, itemsInPage } = parseArgs(
+        listWorkHoursSchema,
+        args,
+        "atera_tickets_list_work_hours"
+      );
       const response = await client.tickets.listWorkHours(ticketId, { page, itemsInPage });
       return {
         content: [{ type: "text", text: JSON.stringify(response, null, 2) }],
@@ -381,39 +409,16 @@ export async function handleTicketTool(
     }
 
     case "atera_tickets_log_work_hours": {
-      const a = args as {
-        ticketId?: number;
-        technicianContactId?: number;
-        date?: string;
-        startTime?: string;
-        endTime?: string;
-        description?: string;
-        isBillable?: boolean;
-      };
-      const problem = (() => {
-        if (typeof a.ticketId !== "number") return "ticketId (number) is required";
-        if (typeof a.technicianContactId !== "number") {
-          return "technicianContactId (number) is required";
-        }
-        if (!a.date || !a.startTime || !a.endTime) {
-          return "date, startTime and endTime are required";
-        }
-        const start = Date.parse(a.startTime);
-        const end = Date.parse(a.endTime);
-        if (Number.isNaN(Date.parse(a.date)) || Number.isNaN(start) || Number.isNaN(end)) {
-          return "date, startTime and endTime must be ISO 8601 values";
-        }
-        if (end <= start) return "endTime must be after startTime";
-        return undefined;
-      })();
-      if (problem) {
-        return { content: [{ type: "text", text: problem }], isError: true };
+      const a = parseArgs(logWorkHoursSchema, args, "atera_tickets_log_work_hours");
+      // Both timestamps carry an explicit offset, so Date.parse is timezone-independent.
+      if (Date.parse(a.endTime) <= Date.parse(a.startTime)) {
+        throw invalidParams("endTime must be after startTime");
       }
-      const logged = await client.tickets.createWorkHours(a.ticketId as number, {
-        TechnicianContactID: a.technicianContactId as number,
-        Date: a.date as string,
-        StartTime: a.startTime as string,
-        EndTime: a.endTime as string,
+      const logged = await client.tickets.createWorkHours(a.ticketId, {
+        TechnicianContactID: a.technicianContactId,
+        Date: a.date,
+        StartTime: a.startTime,
+        EndTime: a.endTime,
         Description: a.description,
         IsBillable: a.isBillable,
       });

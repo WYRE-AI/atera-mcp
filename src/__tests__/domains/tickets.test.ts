@@ -341,24 +341,45 @@ describe("tickets domain", () => {
     });
 
     it("rejects an end time that is not after the start", async () => {
-      const result = await handleTicketTool("atera_tickets_log_work_hours", {
-        ...valid,
-        endTime: valid.startTime,
-      });
-      expect(result.isError).toBe(true);
+      await expect(
+        handleTicketTool("atera_tickets_log_work_hours", {
+          ...valid,
+          endTime: valid.startTime,
+        })
+      ).rejects.toThrow(/endTime must be after startTime/);
       expect(mockClient.tickets.createWorkHours).not.toHaveBeenCalled();
     });
 
     it("rejects missing or malformed fields before calling Atera", async () => {
-      const missing = await handleTicketTool("atera_tickets_log_work_hours", {
-        ticketId: 5,
-      });
-      expect(missing.isError).toBe(true);
-      const badDate = await handleTicketTool("atera_tickets_log_work_hours", {
-        ...valid,
-        startTime: "not a time",
-      });
-      expect(badDate.isError).toBe(true);
+      await expect(
+        handleTicketTool("atera_tickets_log_work_hours", { ticketId: 5 })
+      ).rejects.toThrow(/required|invalid/);
+      await expect(
+        handleTicketTool("atera_tickets_log_work_hours", {
+          ...valid,
+          startTime: "not a time",
+        })
+      ).rejects.toThrow(/startTime/);
+      // Non-ISO formats that Date.parse would accept are rejected.
+      await expect(
+        handleTicketTool("atera_tickets_log_work_hours", {
+          ...valid,
+          date: "Fri, 20 Nov 2026 00:00:00 GMT",
+        })
+      ).rejects.toThrow(/date/);
+      // Offset-free timestamps are rejected so the result never depends on the host timezone.
+      await expect(
+        handleTicketTool("atera_tickets_log_work_hours", {
+          ...valid,
+          startTime: "2026-11-20T09:00:00",
+        })
+      ).rejects.toThrow(/startTime/);
+      await expect(
+        handleTicketTool("atera_tickets_log_work_hours", { ...valid, isBillable: "false" })
+      ).rejects.toThrow(/isBillable/);
+      await expect(
+        handleTicketTool("atera_tickets_list_work_hours", { ticketId: 5, page: {} })
+      ).rejects.toThrow(/page/);
       expect(mockClient.tickets.createWorkHours).not.toHaveBeenCalled();
     });
 

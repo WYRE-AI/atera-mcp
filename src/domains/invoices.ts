@@ -3,7 +3,14 @@
  */
 
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 import { getClient } from "../utils/client.js";
+import {
+  pageSize,
+  parseArgs,
+  positiveInt,
+  toMcpError,
+} from "../utils/tool-validation.js";
 
 export const invoiceTools: Tool[] = [
   {
@@ -34,6 +41,15 @@ export const invoiceTools: Tool[] = [
   },
 ];
 
+const listInvoicesSchema = z.object({
+  page: positiveInt("Page number (1-indexed, default: 1)").optional(),
+  itemsInPage: pageSize.optional(),
+});
+
+const getInvoiceSchema = z.object({
+  invoiceId: positiveInt("The invoice ID"),
+});
+
 export async function handleInvoiceTool(
   name: string,
   args: Record<string, unknown>
@@ -42,25 +58,27 @@ export async function handleInvoiceTool(
 
   switch (name) {
     case "atera_invoices_list": {
-      const { page, itemsInPage } = args as { page?: number; itemsInPage?: number };
-      const response = await client.billing.listInvoices({ page, itemsInPage });
-      return {
-        content: [{ type: "text", text: JSON.stringify(response, null, 2) }],
-      };
+      const { page, itemsInPage } = parseArgs(listInvoicesSchema, args, "atera_invoices_list");
+      try {
+        const response = await client.billing.listInvoices({ page, itemsInPage });
+        return {
+          content: [{ type: "text", text: JSON.stringify(response, null, 2) }],
+        };
+      } catch (error) {
+        throw toMcpError(error, "Listing Atera invoices");
+      }
     }
 
     case "atera_invoices_get": {
-      const { invoiceId } = args as { invoiceId?: number };
-      if (typeof invoiceId !== "number") {
+      const { invoiceId } = parseArgs(getInvoiceSchema, args, "atera_invoices_get");
+      try {
+        const invoice = await client.billing.getInvoice(invoiceId);
         return {
-          content: [{ type: "text", text: "invoiceId (number) is required" }],
-          isError: true,
+          content: [{ type: "text", text: JSON.stringify(invoice, null, 2) }],
         };
+      } catch (error) {
+        throw toMcpError(error, `Getting Atera invoice ${invoiceId}`);
       }
-      const invoice = await client.billing.getInvoice(invoiceId);
-      return {
-        content: [{ type: "text", text: JSON.stringify(invoice, null, 2) }],
-      };
     }
 
     default:

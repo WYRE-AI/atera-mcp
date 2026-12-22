@@ -3,7 +3,9 @@
  */
 
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
+import { z } from "zod";
 import { getClient } from "../utils/client.js";
+import { invalidParams, parseArgs, positiveInt } from "../utils/tool-validation.js";
 
 /**
  * Contact domain tool definitions
@@ -105,9 +107,29 @@ export const contactTools: Tool[] = [
   },
 ];
 
-function fail(text: string) {
-  return { content: [{ type: "text" as const, text }], isError: true };
-}
+
+const optionalText = (field: string) => z.string().optional().describe(field);
+
+const contactFields = {
+  email: z.string().min(1).optional().describe("Contact email address"),
+  firstName: optionalText("First name"),
+  lastName: optionalText("Last name"),
+  jobTitle: optionalText("Job title"),
+  phone: optionalText("Phone number"),
+  mobilePhone: optionalText("Mobile phone number"),
+  isContactPerson: z.boolean().optional().describe("Whether this contact is the customer's contact person"),
+};
+
+const createContactSchema = z.object({
+  customerId: positiveInt("The customer ID"),
+  ...contactFields,
+  email: z.string().min(1).describe("Contact email address (required)"),
+});
+
+const updateContactSchema = z.object({
+  contactId: positiveInt("The contact ID"),
+  ...contactFields,
+});
 
 /**
  * Handle contact domain tool calls
@@ -154,19 +176,7 @@ export async function handleContactTool(
     }
 
     case "atera_contacts_create": {
-      const a = args as {
-        customerId?: number;
-        email?: string;
-        firstName?: string;
-        lastName?: string;
-        jobTitle?: string;
-        phone?: string;
-        mobilePhone?: string;
-        isContactPerson?: boolean;
-      };
-      if (typeof a.customerId !== "number" || !a.email) {
-        return fail("customerId (number) and email (string) are required");
-      }
+      const a = parseArgs(createContactSchema, args, "atera_contacts_create");
       const created = await client.contacts.create({
         CustomerID: a.customerId,
         Email: a.email,
@@ -183,17 +193,7 @@ export async function handleContactTool(
     }
 
     case "atera_contacts_update": {
-      const a = args as {
-        contactId?: number;
-        email?: string;
-        firstName?: string;
-        lastName?: string;
-        jobTitle?: string;
-        phone?: string;
-        mobilePhone?: string;
-        isContactPerson?: boolean;
-      };
-      if (typeof a.contactId !== "number") return fail("contactId (number) is required");
+      const a = parseArgs(updateContactSchema, args, "atera_contacts_update");
       const changes = {
         Email: a.email,
         FirstName: a.firstName,
@@ -204,7 +204,7 @@ export async function handleContactTool(
         IsContactPerson: a.isContactPerson,
       };
       if (Object.values(changes).every((v) => v === undefined)) {
-        return fail("provide at least one field to update");
+        throw invalidParams("provide at least one field to update");
       }
       const updated = await client.contacts.update(a.contactId, changes);
       return {
