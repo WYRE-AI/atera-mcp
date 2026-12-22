@@ -9,6 +9,12 @@
 import { ErrorCode, McpError } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 
+/**
+ * Build an InvalidParams McpError for a rejected tool argument.
+ *
+ * @param message - Human-readable reason the arguments are invalid.
+ * @returns An McpError with code `ErrorCode.InvalidParams` (-32602).
+ */
 export function invalidParams(message: string): McpError {
   return new McpError(ErrorCode.InvalidParams, message);
 }

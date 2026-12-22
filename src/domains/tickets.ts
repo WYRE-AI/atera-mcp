@@ -12,6 +12,7 @@ import {
   pageSize,
   parseArgs,
   positiveInt,
+  toMcpError,
 } from "../utils/tool-validation.js";
 import { elicitText } from "../utils/elicitation.js";
 import { buildTicketCard, TICKET_CARD_META } from "../card.builder.js";
@@ -402,7 +403,12 @@ export async function handleTicketTool(
         args,
         "atera_tickets_list_work_hours"
       );
-      const response = await client.tickets.listWorkHours(ticketId, { page, itemsInPage });
+      let response;
+      try {
+        response = await client.tickets.listWorkHours(ticketId, { page, itemsInPage });
+      } catch (error) {
+        throw toMcpError(error, `Listing work hours for Atera ticket ${ticketId}`);
+      }
       return {
         content: [{ type: "text", text: JSON.stringify(response, null, 2) }],
       };
@@ -414,14 +420,19 @@ export async function handleTicketTool(
       if (Date.parse(a.endTime) <= Date.parse(a.startTime)) {
         throw invalidParams("endTime must be after startTime");
       }
-      const logged = await client.tickets.createWorkHours(a.ticketId, {
-        TechnicianContactID: a.technicianContactId,
-        Date: a.date,
-        StartTime: a.startTime,
-        EndTime: a.endTime,
-        Description: a.description,
-        IsBillable: a.isBillable,
-      });
+      let logged;
+      try {
+        logged = await client.tickets.createWorkHours(a.ticketId, {
+          TechnicianContactID: a.technicianContactId,
+          Date: a.date,
+          StartTime: a.startTime,
+          EndTime: a.endTime,
+          Description: a.description,
+          IsBillable: a.isBillable,
+        });
+      } catch (error) {
+        throw toMcpError(error, `Logging work hours for Atera ticket ${a.ticketId}`);
+      }
       return {
         content: [{ type: "text", text: JSON.stringify(logged, null, 2) }],
       };

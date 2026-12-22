@@ -12,6 +12,10 @@ import {
   toMcpError,
 } from "../utils/tool-validation.js";
 
+/**
+ * Invoice domain tool definitions (read-only): `atera_invoices_list` and
+ * `atera_invoices_get`. Registered with the server's tool list.
+ */
 export const invoiceTools: Tool[] = [
   {
     name: "atera_invoices_list",
@@ -50,6 +54,16 @@ const getInvoiceSchema = z.object({
   invoiceId: positiveInt("The invoice ID"),
 });
 
+/**
+ * Dispatch an invoice tool call by name.
+ *
+ * Arguments are validated with Zod before calling Atera, and vendor failures
+ * are rethrown through `toMcpError` so the Atera HTTP status reaches the caller.
+ *
+ * @param name - Invoice tool name to run.
+ * @param args - Raw tool arguments from the MCP request.
+ * @returns The MCP tool result; an unknown tool name returns an isError result.
+ */
 export async function handleInvoiceTool(
   name: string,
   args: Record<string, unknown>

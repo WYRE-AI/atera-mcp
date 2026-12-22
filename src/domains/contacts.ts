@@ -5,7 +5,12 @@
 import type { Tool } from "@modelcontextprotocol/sdk/types.js";
 import { z } from "zod";
 import { getClient } from "../utils/client.js";
-import { invalidParams, parseArgs, positiveInt } from "../utils/tool-validation.js";
+import {
+  invalidParams,
+  parseArgs,
+  positiveInt,
+  toMcpError,
+} from "../utils/tool-validation.js";
 
 /**
  * Contact domain tool definitions
@@ -177,16 +182,21 @@ export async function handleContactTool(
 
     case "atera_contacts_create": {
       const a = parseArgs(createContactSchema, args, "atera_contacts_create");
-      const created = await client.contacts.create({
-        CustomerID: a.customerId,
-        Email: a.email,
-        FirstName: a.firstName,
-        LastName: a.lastName,
-        JobTitle: a.jobTitle,
-        Phone: a.phone,
-        MobilePhone: a.mobilePhone,
-        IsContactPerson: a.isContactPerson,
-      });
+      let created;
+      try {
+        created = await client.contacts.create({
+          CustomerID: a.customerId,
+          Email: a.email,
+          FirstName: a.firstName,
+          LastName: a.lastName,
+          JobTitle: a.jobTitle,
+          Phone: a.phone,
+          MobilePhone: a.mobilePhone,
+          IsContactPerson: a.isContactPerson,
+        });
+      } catch (error) {
+        throw toMcpError(error, "Creating Atera contact");
+      }
       return {
         content: [{ type: "text", text: JSON.stringify(created, null, 2) }],
       };
@@ -206,7 +216,12 @@ export async function handleContactTool(
       if (Object.values(changes).every((v) => v === undefined)) {
         throw invalidParams("provide at least one field to update");
       }
-      const updated = await client.contacts.update(a.contactId, changes);
+      let updated;
+      try {
+        updated = await client.contacts.update(a.contactId, changes);
+      } catch (error) {
+        throw toMcpError(error, `Updating Atera contact ${a.contactId}`);
+      }
       return {
         content: [{ type: "text", text: JSON.stringify(updated, null, 2) }],
       };
