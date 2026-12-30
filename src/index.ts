@@ -29,24 +29,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { runWithCredentials } from "./utils/client.js";
 import { createMcpServer } from "./mcp-server.js";
 import { runWithServerRef, bindServerRef } from "./utils/server-ref.js";
-import { verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
-
-/**
- * Public example values. A copied placeholder must not verify as a real
- * secret. Matched case-insensitively after trim. Never log the value.
- */
-const KNOWN_PLACEHOLDER_SECRETS = new Set([
-  "replace-with-a-real-secret",
-  "your-s2s-secret",
-  "your-secret",
-  "changeme",
-  "change-me",
-  "placeholder",
-  "secret",
-  "example",
-  "replace-me",
-  "s2s-secret",
-]);
+import { isPlaceholderSecret, verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
 
 const LOOPBACK_HOST = "127.0.0.1";
 
@@ -86,7 +69,7 @@ function isLoopbackHost(host: string): boolean {
  */
 function resolveHttpS2sSecret(): { secret: string; insecureDev: boolean } {
   const raw = (process.env.CONDUIT_S2S_SECRET ?? "").trim();
-  if (KNOWN_PLACEHOLDER_SECRETS.has(raw.toLowerCase())) {
+  if (isPlaceholderSecret(raw)) {
     console.error(PLACEHOLDER_S2S_SECRET_ERROR);
     process.exit(1);
   }
@@ -125,10 +108,9 @@ function headerValue(value: string | string[] | undefined): string | undefined {
 }
 
 /**
- * Transport and auth configuration types
+ * Transport configuration
  */
 type TransportType = "stdio" | "http";
-type AuthMode = "env" | "gateway";
 
 /**
  * Start the server with stdio transport (default)
@@ -152,10 +134,15 @@ async function startStdioTransport(): Promise<void> {
  * close it on shutdown. This function does not install signal handlers.
  */
 export async function startHttpTransport(): Promise<HttpServer> {
+  const authMode = process.env.AUTH_MODE || "env";
+  if (authMode !== "env" && authMode !== "gateway") {
+    console.error('Refusing to start HTTP transport: Invalid AUTH_MODE: expected "env" or "gateway".');
+    process.exit(1);
+  }
   const port = parseInt(process.env.MCP_HTTP_PORT || "8080", 10);
   const { secret: s2sSecret, insecureDev } = resolveHttpS2sSecret();
   const host = resolveBindHost(!insecureDev);
-  const authMode = (process.env.AUTH_MODE as AuthMode) || "env";
+
   const isGatewayMode = authMode === "gateway";
 
   const httpServer = createServer(

@@ -6,6 +6,7 @@
 
 ### Changed
 
+- Require a valid X-Gateway-S2S header on the Cloudflare Workers /mcp route by default; refuse requests when CONDUIT_S2S_SECRET is unset unless MCP_ALLOW_INSECURE_DEV=1. Restrict CORS: no Access-Control-Allow-Origin by default, optional CORS_ALLOWED_ORIGINS allowlist. README: corrected Workers notes, added Deployment models.
 - **Flat tool list (WYREAI-758, WYREAI-755).** `tools/list` now returns all 18 domain tools on a fresh session. The `atera_navigate` and `atera_back` tools, the per-session `currentDomain` state and the `tools.listChanged` capability are removed. Conduit drops `_navigate` and `_back` from every tool list, so behind Conduit the domain tools were never listed. Tool names, schemas and routing by name prefix are unchanged.
 - Release images are now signed with cosign keyless signing (Sigstore, GitHub OIDC), by digest. The release workflow pin moves to `WYRE-AI/reusable-workflows@4c8ca03`, and the caller grants `actions: read` where it was missing. See "Verifying the image" in the README.
 

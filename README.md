@@ -16,23 +16,56 @@ Model Context Protocol (MCP) server for interacting with the Atera RMM API. Serv
 >    ([classic token](https://github.com/settings/tokens/new?scopes=read:packages&description=atera-mcp%20deploy)).
 >    Any GitHub account works — you do **not** need to be a member of the
 >    `WYRE-AI` org to read its public packages.
-> 2. Add it as a build variable when prompted by the deploy flow:
->    - **Cloudflare Workers** → set a build variable named **`NODE_AUTH_TOKEN`** to your PAT
->      (Workers → Settings → Build → Variables and Secrets).
->    - **DigitalOcean App Platform** → set an encrypted env var named **`GITHUB_TOKEN`**
->      with scope **Build Time** to your PAT (the `.do/app.yaml` already declares it).
+> 2. On DigitalOcean App Platform, set the encrypted build variable `GITHUB_TOKEN` to your PAT.
+> 3. Set `CONDUIT_S2S_SECRET` and `ATERA_API_KEY` as encrypted runtime variables.
+>    The DigitalOcean configuration uses `AUTH_MODE=env`.
 
 [![Deploy to DO](https://www.deploytodo.com/do-btn-blue.svg)](https://cloud.digitalocean.com/apps/new?repo=https://github.com/WYRE-AI/atera-mcp/tree/main)
 
-[![Deploy to Cloudflare Workers](https://deploy.workers.cloudflare.com/button)](https://deploy.workers.cloudflare.com/?url=https://github.com/WYRE-AI/atera-mcp)
+## Deployment models
 
-> [!NOTE]
-> The DigitalOcean target builds the full Docker image and runs the complete MCP
-> server over HTTP — this is the recommended path for operators. The Cloudflare
-> Workers target is currently a thin entrypoint stub (the `/mcp` route returns
-> `501 Not Implemented`) and is best suited to gateway-style deployments; for a
-> full self-hosted server prefer DigitalOcean or the prebuilt container image
-> (`ghcr.io/wyre-ai/atera-mcp`).
+### Behind Conduit (supported)
+
+Conduit runs `atera-mcp` as a container sidecar and provisions it with its own
+`CONDUIT_S2S_SECRET`. The gateway signs every `/mcp` request with `X-Gateway-S2S`.
+Behind Conduit, CONDUIT_S2S_SECRET is the per-vendor key Conduit issues, not a shared master secret.
+This is the supported production path.
+
+### Self-hosted Node container (supported, with S2S)
+
+Set `MCP_TRANSPORT=http` and provide a real `CONDUIT_S2S_SECRET`. Every `/mcp` request
+requires a [valid `X-Gateway-S2S` header](#http-authentication) signed with that secret.
+With `AUTH_MODE=gateway` (the Docker image default), also send `X-Atera-API-Key` on
+each request. With `AUTH_MODE=env`, set `ATERA_API_KEY` in the environment.
+
+The HTTP server refuses to start if the secret is missing or a known placeholder.
+For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits an empty secret
+and forces the listener onto `127.0.0.1`. Placeholders are always refused.
+
+### Self-hosted Cloudflare Worker (not supported for production)
+
+[`wrangler.json`](wrangler.json) points to [`src/worker.ts`](src/worker.ts), which
+serves the full MCP server over Streamable HTTP. Set `CONDUIT_S2S_SECRET` as a Worker
+secret. Every `/mcp` request except `OPTIONS` preflight requires a valid
+`X-Gateway-S2S` header signed with that secret, in both `AUTH_MODE=env` (the Worker
+default) and `AUTH_MODE=gateway`. The same Atera credential settings apply as above.
+
+A missing secret, a placeholder, or a secret shorter than 32 characters returns 503
+on `/mcp`. A missing, invalid, or expired
+signature returns 401. For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits
+an empty secret. It never overrides a configured secret or permits a placeholder.
+`/health` and `/healthz` stay open. Preflight returns 204.
+
+By default the Worker sends no `Access-Control-Allow-Origin` header. Set
+`CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins to echo a matching
+`Origin`. With this list configured, every response includes `Vary: Origin`. Wildcards are ignored.
+
+The Deploy to Cloudflare button has been removed because the flow does not prompt
+for `CONDUIT_S2S_SECRET`.
+
+### Durable Objects
+
+This repo does not ship a Durable Object entry.
 
 ## Features
 
@@ -80,7 +113,7 @@ Copy [`.env.example`](.env.example) and set the variables below.
 | `MCP_HTTP_HOST` | No | Bind address when `MCP_TRANSPORT=http`. Defaults to `127.0.0.1` when unset. A configured `CONDUIT_S2S_SECRET` honors this value. The container image sets `0.0.0.0`. |
 | `MCP_HTTP_PORT` | No | HTTP port. Defaults to `8080`. |
 
-`/health` stays unauthenticated and does not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
+`/health` is a health check (no credentials required) and does not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
 
 ### HTTP authentication
 
