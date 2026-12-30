@@ -38,9 +38,9 @@ requires a [valid `X-Gateway-S2S` header](#http-authentication) signed with that
 With `AUTH_MODE=gateway` (the Docker image default), also send `X-Atera-API-Key` on
 each request. With `AUTH_MODE=env`, set `ATERA_API_KEY` in the environment.
 
-The HTTP server refuses to start if the secret is missing or a known placeholder.
+The HTTP server requires a non-placeholder secret of at least 32 characters after trimming whitespace.
 For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits an empty secret
-and forces the listener onto `127.0.0.1`. Placeholders are always refused.
+and forces the listener onto `127.0.0.1`. Placeholders and short non-empty secrets are always refused.
 
 ### Self-hosted Cloudflare Worker (not supported for production)
 
@@ -108,8 +108,8 @@ Copy [`.env.example`](.env.example) and set the variables below.
 | `ATERA_API_KEY` | For stdio and `AUTH_MODE=env` | Atera API token or legacy API key from Admin > Data management > API. JWT tokens are sent as `Authorization: Bearer`; legacy keys are sent as `X-API-KEY`. The Compose gateway service does not load this variable. |
 | `MCP_TRANSPORT` | No | `stdio` (default) or `http` |
 | `AUTH_MODE` | No | `gateway` (Docker image and Compose default) or `env`. Gateway mode requires `X-Atera-API-Key` on each `/mcp` request and never falls back to `ATERA_API_KEY`. `env` uses that variable only after S2S auth succeeds. |
-| `CONDUIT_S2S_SECRET` | Yes for HTTP | Service-to-service secret. Generate with `openssl rand -hex 32`. The HTTP server logs an error and exits non-zero when this is empty or a known placeholder (`changeme`, `your-s2s-secret`, `secret`, `placeholder`, and similar public examples). Compose will not start without it. Never commit a real value. The value is never logged. |
-| `MCP_ALLOW_INSECURE_DEV` | No | Set to exactly `1` only for local development to start HTTP without `CONDUIT_S2S_SECRET`. The process logs a warning, does not enforce `X-Gateway-S2S`, and forces the listener onto `127.0.0.1` even if `MCP_HTTP_HOST` is a wider address. A known placeholder secret is still refused. |
+| `CONDUIT_S2S_SECRET` | Yes for HTTP | Service-to-service secret. Generate with `openssl rand -hex 32`. The HTTP server logs an error and exits non-zero when the trimmed secret is empty, shorter than 32 characters, or a known placeholder (`changeme`, `your-s2s-secret`, `secret`, `placeholder`, and similar public examples). Compose will not start without it. Never commit a real value. The value is never logged. |
+| `MCP_ALLOW_INSECURE_DEV` | No | Set to exactly `1` only for local development to start HTTP without `CONDUIT_S2S_SECRET`. The process logs a warning, does not enforce `X-Gateway-S2S`, and forces the listener onto `127.0.0.1` even if `MCP_HTTP_HOST` is a wider address. Placeholders and short non-empty secrets are still refused. |
 | `MCP_HTTP_HOST` | No | Bind address when `MCP_TRANSPORT=http`. Defaults to `127.0.0.1` when unset. A configured `CONDUIT_S2S_SECRET` honors this value. The container image sets `0.0.0.0`. |
 | `MCP_HTTP_PORT` | No | HTTP port. Defaults to `8080`. |
 
