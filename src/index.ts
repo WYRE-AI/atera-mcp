@@ -29,24 +29,7 @@ import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/
 import { runWithCredentials } from "./utils/client.js";
 import { createMcpServer } from "./mcp-server.js";
 import { runWithServerRef, bindServerRef } from "./utils/server-ref.js";
-import { verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
-
-/**
- * Public example values. A copied placeholder must not verify as a real
- * secret. Matched case-insensitively after trim. Never log the value.
- */
-const KNOWN_PLACEHOLDER_SECRETS = new Set([
-  "replace-with-a-real-secret",
-  "your-s2s-secret",
-  "your-secret",
-  "changeme",
-  "change-me",
-  "placeholder",
-  "secret",
-  "example",
-  "replace-me",
-  "s2s-secret",
-]);
+import { isPlaceholderSecret, verifyS2sHeader, S2S_HEADER } from "./s2s-verify.js";
 
 const LOOPBACK_HOST = "127.0.0.1";
 
@@ -86,7 +69,7 @@ function isLoopbackHost(host: string): boolean {
  */
 function resolveHttpS2sSecret(): { secret: string; insecureDev: boolean } {
   const raw = (process.env.CONDUIT_S2S_SECRET ?? "").trim();
-  if (KNOWN_PLACEHOLDER_SECRETS.has(raw.toLowerCase())) {
+  if (isPlaceholderSecret(raw)) {
     console.error(PLACEHOLDER_S2S_SECRET_ERROR);
     process.exit(1);
   }
