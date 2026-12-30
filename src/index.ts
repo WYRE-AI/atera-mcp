@@ -108,10 +108,9 @@ function headerValue(value: string | string[] | undefined): string | undefined {
 }
 
 /**
- * Transport and auth configuration types
+ * Transport configuration
  */
 type TransportType = "stdio" | "http";
-type AuthMode = "env" | "gateway";
 
 /**
  * Start the server with stdio transport (default)
@@ -135,10 +134,15 @@ async function startStdioTransport(): Promise<void> {
  * close it on shutdown. This function does not install signal handlers.
  */
 export async function startHttpTransport(): Promise<HttpServer> {
+  const authMode = process.env.AUTH_MODE || "env";
+  if (authMode !== "env" && authMode !== "gateway") {
+    console.error('Refusing to start HTTP transport: Invalid AUTH_MODE: expected "env" or "gateway".');
+    process.exit(1);
+  }
   const port = parseInt(process.env.MCP_HTTP_PORT || "8080", 10);
   const { secret: s2sSecret, insecureDev } = resolveHttpS2sSecret();
   const host = resolveBindHost(!insecureDev);
-  const authMode = (process.env.AUTH_MODE as AuthMode) || "env";
+
   const isGatewayMode = authMode === "gateway";
 
   const httpServer = createServer(

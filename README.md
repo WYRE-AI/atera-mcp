@@ -28,6 +28,7 @@ Model Context Protocol (MCP) server for interacting with the Atera RMM API. Serv
 
 Conduit runs `atera-mcp` as a container sidecar and provisions it with its own
 `CONDUIT_S2S_SECRET`. The gateway signs every `/mcp` request with `X-Gateway-S2S`.
+Behind Conduit, CONDUIT_S2S_SECRET is the per-vendor key Conduit issues, not a shared master secret.
 This is the supported production path.
 
 ### Self-hosted Node container (supported, with S2S)
@@ -49,14 +50,15 @@ secret. Every `/mcp` request except `OPTIONS` preflight requires a valid
 `X-Gateway-S2S` header signed with that secret, in both `AUTH_MODE=env` (the Worker
 default) and `AUTH_MODE=gateway`. The same Atera credential settings apply as above.
 
-A missing or placeholder secret returns 503 on `/mcp`. A missing, invalid, or expired
+A missing secret, a placeholder, or a secret shorter than 32 characters returns 503
+on `/mcp`. A missing, invalid, or expired
 signature returns 401. For local development only, `MCP_ALLOW_INSECURE_DEV=1` permits
 an empty secret. It never overrides a configured secret or permits a placeholder.
 `/health` and `/healthz` stay open. Preflight returns 204.
 
 By default the Worker sends no `Access-Control-Allow-Origin` header. Set
 `CORS_ALLOWED_ORIGINS` to a comma-separated list of exact origins to echo a matching
-`Origin` with `Vary: Origin`. Wildcards are ignored.
+`Origin`. With this list configured, every response includes `Vary: Origin`. Wildcards are ignored.
 
 The Deploy to Cloudflare button has been removed because the flow does not prompt
 for `CONDUIT_S2S_SECRET`.
@@ -111,7 +113,7 @@ Copy [`.env.example`](.env.example) and set the variables below.
 | `MCP_HTTP_HOST` | No | Bind address when `MCP_TRANSPORT=http`. Defaults to `127.0.0.1` when unset. A configured `CONDUIT_S2S_SECRET` honors this value. The container image sets `0.0.0.0`. |
 | `MCP_HTTP_PORT` | No | HTTP port. Defaults to `8080`. |
 
-`/health` stays unauthenticated and does not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
+`/health` is a health check (no credentials required) and does not read credentials. The stdio transport does not use `CONDUIT_S2S_SECRET`.
 
 ### HTTP authentication
 

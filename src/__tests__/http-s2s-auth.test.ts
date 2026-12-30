@@ -33,7 +33,7 @@ vi.mock("../utils/client.js", async (importOriginal) => {
 
 import { exitOnStartupFailure, startHttpTransport } from "../index.js";
 
-const S2S_SECRET = "s2s-do-not-log-7f3a";
+const S2S_SECRET = "s2s-do-not-log-7f3a-for-local-tests";
 const ENV_API_KEY = "env-api-key-must-not-be-used";
 const HEADER_API_KEY = "header-api-key-do-not-log";
 
@@ -165,6 +165,16 @@ afterEach(async () => {
 });
 
 describe("HTTP startup", () => {
+  it.each(["invalid", "basic"])("refuses to start with AUTH_MODE=%s", async (mode) => {
+    process.env.CONDUIT_S2S_SECRET = S2S_SECRET;
+    process.env.AUTH_MODE = mode;
+    const logs = captureStderr();
+    const exit = exitSpy();
+    await expect(startHttpTransport()).rejects.toThrow("process.exit:1");
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(logs.text()).toContain('Invalid AUTH_MODE: expected "env" or "gateway".');
+  });
+
   it("refuses to start when CONDUIT_S2S_SECRET is empty", async () => {
     const logs = captureStderr();
     const exit = exitSpy();
@@ -339,7 +349,7 @@ describe("HTTP /mcp authentication", () => {
         method: "POST",
         path: "/mcp",
         headers: mcpHeaders({
-          "x-gateway-s2s": mintS2sHeader("wrong-secret"),
+          "x-gateway-s2s": mintS2sHeader("wrong-" + S2S_SECRET),
           "x-atera-api-key": HEADER_API_KEY,
         }),
         body: toolsList,
@@ -427,8 +437,9 @@ describe("HTTP /mcp authentication", () => {
     }
   });
 
-  it("does not require vendor credential headers in env mode after S2S auth", async () => {
-    process.env.AUTH_MODE = "env";
+  it.each([undefined, "env"])("uses env credentials after S2S auth with AUTH_MODE=%s", async (mode) => {
+    if (mode === undefined) delete process.env.AUTH_MODE;
+    else process.env.AUTH_MODE = mode;
     const server = await listen();
     const response = await sendHttp({
       port: server.port,
